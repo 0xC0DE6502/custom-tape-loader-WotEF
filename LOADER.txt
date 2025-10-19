@@ -1,0 +1,268 @@
+; Custom tape loader of Way Of The Exploding Fist (Acorn Electron)
+; Disassembly and comments by 0xC0DE (10/2025) using SourceGen v1.8.5
+; Original code entry is &f05, new code entry is &f33
+
+                   rand
+0eec: ad 02 0f       lda rnd_data       ;PRNG just like in Meteors
+0eef: 29 48          and #$48
+0ef1: 69 38          adc #$38
+0ef3: 0a             asl a
+0ef4: 0a             asl a
+0ef5: 2e 04 0f       rol rnd_data+2
+0ef8: 2e 03 0f       rol rnd_data+1
+0efb: 2e 02 0f       rol rnd_data
+0efe: ad 02 0f       lda rnd_data
+0f01: 60             rts
+
+                   rnd_data
+0f02: 44             equb $44           ;PRNG workspace (with initial seed)
+0f03: 73             equb $73
+0f04: af             equb $af
+
+                   entry
+0f05: a2 00          ldx #$00
+0f07: 18             clc
+                   decrypt
+0f08: 20 ec 0e       jsr rand           ;decrypt 254 bytes at &1000 (already done in this disassembly)
+0f0b: 5d 00 10       eor decrypted,x
+0f0e: 5d ec 0e       eor rand,x
+0f11: 9d 00 10       sta decrypted,x
+0f14: ad b7 ff       lda $ffb7          ;restore default vectors
+0f17: 85 70          sta $70
+0f19: ad b8 ff       lda $ffb8
+0f1c: 85 71          sta $71
+0f1e: ac b6 ff       ldy $ffb6
+                   copy_vector
+0f21: b1 70          lda ($70),y
+0f23: 99 00 02       sta $0200,y
+0f26: 88             dey
+0f27: 10 f8          bpl copy_vector
+0f29: a9 03          lda #$03
+0f2b: 8d 58 02       sta $0258          ;*FX200,3
+0f2e: e8             inx
+0f2f: e0 fe          cpx #$fe
+0f31: 90 d5          bcc decrypt
+                   new_entry
+0f33: a9 0f          lda #$0f           ;decryption loop above is obsolete, simply enter here now
+0f35: a2 00          ldx #$00
+0f37: 20 f4 ff       jsr $fff4          ;*FX15,0 flush all buffers
+0f3a: a2 00          ldx #$00
+                   print_title_etc
+0f3c: bd af 0f       lda vdu_sequence,x ;VDU loop, 81 bytes
+0f3f: 20 ee ff       jsr $ffee
+0f42: e8             inx
+0f43: e0 51          cpx #$51
+0f45: d0 f5          bne print_title_etc
+0f47: a2 00          ldx #$00
+0f49: a0 04          ldy #$04           ;load address &0400
+0f4b: a9 55          lda #$55
+0f4d: 85 76          sta $76            ;XOR key
+0f4f: a9 05          lda #$05           ;length of stream in 256-byte blocks
+0f51: 20 22 10       jsr load_stream    ;decrypt and load stream to &0400-&0900
+0f54: a0 0f          ldy #$0f
+0f56: 8c e6 0d       sty $0de6          ;&&&&tbd, poking around in the extended vector table
+0f59: a9 00          lda #$00
+                   clear_paged_rom_type_table
+0f5b: 99 a1 02       sta $02a1,y        ;should be "sta &02a0,y" on the Electron!
+0f5e: 88             dey
+0f5f: 10 fa          bpl clear_paged_rom_type_table
+0f61: a9 fe          lda #$fe
+0f63: 8d f8 0d       sta $0df8          ;&&&&tbd, poking around in the SWROMs private workspace address high bytes
+0f66: a9 60          lda #$60
+0f68: 8d 37 06       sta $0637          ;place RTS at &0637 (in custom EVENTV handler) disables "jsr &0e00"
+0f6b: a9 20          lda #$20
+0f6d: 8d 20 02       sta $0220
+0f70: a9 06          lda #$06
+0f72: 8d 21 02       sta $0221          ;set EVENTV to &0620 (event handler switches palette among other things)
+0f75: a9 0e          lda #$0e
+0f77: a2 04          ldx #$04
+0f79: 20 f4 ff       jsr $fff4          ;*FX14,4 enable vsync event
+0f7c: a9 0e          lda #$0e
+0f7e: a2 05          ldx #$05
+0f80: 20 f4 ff       jsr $fff4          ;*FX14,5 enable interval timer crossing zero event
+0f83: a0 00          ldy #$00
+                   fill_rows
+0f85: a9 ff          lda #$ff           ;fill a few char rows at top and bottom with logical colour 3 = black
+0f87: 99 00 7f       sta $7f00,y
+0f8a: 99 00 7e       sta $7e00,y
+0f8d: 99 80 7d       sta $7d80,y
+0f90: 99 00 58       sta $5800,y
+0f93: 99 00 59       sta $5900,y
+0f96: 99 00 5a       sta $5a00,y
+0f99: 99 c0 5a       sta $5ac0,y
+0f9c: 88             dey
+0f9d: d0 e6          bne fill_rows
+0f9f: a2 80          ldx #$80
+0fa1: a0 5f          ldy #$5f           ;load address &5f80
+0fa3: a9 aa          lda #$aa
+0fa5: 85 76          sta $76            ;XOR key
+0fa7: a9 0f          lda #$0f           ;length of stream in 256-byte blocks
+0fa9: 20 22 10       jsr load_stream    ;loading screen image
+0fac: 4c 00 10       jmp decrypted
+
+                   vdu_sequence
+0faf: 16             equb $16
+0fb0: 05             equb $05           ;MODE5
+0fb1: 17             equb $17
+0fb2: 01             equb $01
+0fb3: 00             equb $00
+0fb4: 00             equb $00
+0fb5: 00             equb $00
+0fb6: 00             equb $00
+0fb7: 00             equb $00
+0fb8: 00             equb $00
+0fb9: 00             equb $00
+0fba: 00             equb $00           ;VDU23,1,0;0;0;0; cursor off
+0fbb: 11             equb $11
+0fbc: 01             equb $01           ;COLOUR1
+0fbd: 1f             equb $1f
+0fbe: 03             equb $03
+0fbf: 14             equb $14           ;PRINTTAB(3,20)
+0fc0: 54 48 45 20+   equs "THE WAY OF THE"
+0fce: 0a             equb $0a
+0fcf: 0a             equb $0a
+0fd0: 0d             equb $0d           ;LF LF CR
+0fd1: 20 20 20 45+   equs "   EXPLODING FIST"
+0fe2: 11             equb $11
+0fe3: 03             equb $03           ;COLOUR3
+0fe4: 0a             equb $0a
+0fe5: 0a             equb $0a
+0fe6: 0a             equb $0a
+0fe7: 0d             equb $0d           ;LF LF LF CR
+0fe8: 28 43 29 31+   equs "(C)1986,M.A. Simpson"
+0ffc: 1a             equb $1a           ;VDU26 restore default windows
+0ffd: 0a             equb $0a
+0ffe: 0a             equb $0a
+0fff: 0a             equb $0a           ;LF LF LF
+
+                   decrypted
+1000: a2 00          ldx #$00
+1002: a0 09          ldy #$09           ;load address &0900
+1004: a9 33          lda #$33
+1006: 85 76          sta $76            ;XOR key
+1008: a9 07          lda #$07           ;number of blocks
+100a: 20 22 10       jsr load_stream    ;decrypt and load stream at &0900-&1000
+100d: a2 00          ldx #$00
+100f: a0 11          ldy #$11           ;load address &1100
+1011: a9 bd          lda #$bd
+1013: 85 76          sta $76            ;XOR key
+1015: a9 47          lda #$47           ;number of blocks
+1017: 20 22 10       jsr load_stream    ;decrypt and load stream at &1100-&5800 (main game binary)
+101a: a9 20          lda #$20
+101c: 8d 37 06       sta $0637          ;place JSR at &0637 (in custom EVENTV handler) enables "jsr &0e00"
+101f: 4c d0 1e       jmp $1ed0          ;jump to game start
+
+                   load_stream
+1022: 86 70          stx $70            ;lsb of load address
+1024: 84 71          sty $71            ;msb of load address
+1026: 85 72          sta $72            ;number of blocks
+1028: a2 00          ldx #$00           ;print CR-terminated string at offset &00 ("Searching  ")
+102a: 20 71 10       jsr print_CR_string
+102d: a9 e8          lda #$e8
+102f: 8d 07 fe       sta $fe07          ;LED on, MOTOR on, MODE 5, tape input
+1032: a9 00          lda #$00
+1034: 8d 06 fe       sta $fe06          ;default "counter" value for tape loading
+                   wait_for_high_tone
+1037: ad 00 fe       lda $fe00
+103a: 29 40          and #$40           ;high tone interrupt mask
+103c: f0 f9          beq wait_for_high_tone
+103e: 8d 05 fe       sta $fe05          ;clear high tone interrupt
+                   wait_for_data_start_marker
+1041: 20 ef 10       jsr get_tape_byte
+1044: c9 2a          cmp #$2a           ;start of data marker (standard Acorn value by the way)
+1046: d0 f9          bne wait_for_data_start_marker
+1048: a0 00          ldy #$00
+                   find_and_load_block
+104a: 20 d2 10       jsr find_block
+104d: 84 74          sty $74            ;set checksum byte to 0
+                   load_block
+104f: 20 7d 10       jsr get_tape_byte_with_timeout ;load and decrypt block of 256 bytes
+1052: 45 76          eor $76            ;decrypt with XOR key (constant)
+1054: 91 70          sta ($70),y        ;store decrypted byte at load address
+1056: 45 74          eor $74
+1058: 85 74          sta $74            ;update checksum byte
+105a: c8             iny
+105b: d0 f2          bne load_block
+105d: 20 7d 10       jsr get_tape_byte_with_timeout ;get block checksum byte
+1060: c5 74          cmp $74            ;check with calculated checksum
+1062: d0 31          bne print_rewind_tape
+1064: e6 71          inc $71            ;msb of load address (next page)
+1066: c6 72          dec $72            ;number of blocks left to load
+1068: d0 e0          bne find_and_load_block ;continue loading next block
+106a: a9 a8          lda #$a8
+106c: 8d 07 fe       sta $fe07
+106f: a2 24          ldx #$24           ;print CR-terminated string at offset &24 ("         ")
+                   print_CR_string
+1071: bd 9f 10       lda string_data,x
+1074: 20 ee ff       jsr $ffee
+1077: e8             inx
+1078: c9 0d          cmp #$0d           ;check for CR-terminator (end of string)
+107a: d0 f5          bne print_CR_string
+107c: 60             rts
+
+                   get_tape_byte_with_timeout
+107d: a2 10          ldx #$10           ;try to get a tape byte (and timeout if failed)
+107f: 86 75          stx $75            ;retry counter
+                   wait_for_rxd_full
+1081: ad 00 fe       lda $fe00
+1084: 29 10          and #$10           ;receive data full interrupt mask
+1086: f0 04          beq dec_timeout
+1088: ad 04 fe       lda $fe04          ;read tape data byte, also clear rxd_full interrupt
+108b: 60             rts
+
+                   dec_timeout
+108c: ca             dex
+108d: d0 f2          bne wait_for_rxd_full
+108f: c6 75          dec $75
+1091: d0 ee          bne wait_for_rxd_full
+1093: 68             pla
+1094: 68             pla                ;when timeout: remove return address from stack
+                   print_rewind_tape
+1095: a2 18          ldx #$18           ;print CR-terminated string at offset &18 ("Rewind tape")
+1097: 20 71 10       jsr print_CR_string
+109a: a0 00          ldy #$00
+109c: 4c 4a 10       jmp find_and_load_block ;continue finding the correct block
+
+                   string_data
+109f: 53 65 61 72+   equs "Searching  "
+10aa: 0d             equb $0d
+10ab: 4c 6f 61 64+   equs "Loading    "
+10b6: 0d             equb $0d
+10b7: 52 65 77 69+   equs "Rewind tape"
+10c2: 0d             equb $0d
+10c3: 20 20 20 20+   equs "         "
+10cc: 0d             equb $0d
+
+                   rewind_tape
+10cd: a2 18          ldx #$18           ;print CR-terminated string at offset &18 ("Rewind tape")
+10cf: 20 71 10       jsr print_CR_string
+                   find_block
+10d2: 20 ef 10       jsr get_tape_byte  ;wait for block start marker
+10d5: c9 23          cmp #$23           ;block start marker
+10d7: d0 f9          bne find_block
+10d9: 20 ef 10       jsr get_tape_byte  ;get block number
+10dc: a2 0c          ldx #$0c
+10de: c5 72          cmp $72            ;found correct block?
+10e0: f0 0a          beq print_loading  ;yes
+10e2: 90 e9          bcc rewind_tape    ;no, too far, so prompt rewind
+10e4: a2 00          ldx #$00           ;no, not yet, so print CR-terminated string at offset &00 ("Searching  ")
+10e6: 20 71 10       jsr print_CR_string
+10e9: 4c d2 10       jmp find_block     ;continue trying to find correct block
+
+                   print_loading
+10ec: 4c 71 10       jmp print_CR_string ;print CR-terminated string at offset &0c ("Loading    ")
+
+                   get_tape_byte
+10ef: ad 00 fe       lda $fe00          ;wait for receive data full interrupt
+10f2: 29 10          and #$10           ;receive data full interrupt mask
+10f4: f0 f9          beq get_tape_byte
+10f6: ad 04 fe       lda $fe04          ;get tape data and clear receive data full interrupt
+10f9: 60             rts
+
+                   unused
+10fa: 4d             equb $4d           ;&&&&tbd, most likely unused
+10fb: 41             equb $41
+10fc: 53             equb $53
+10fd: 00             equb $00
+10fe: 00             equb $00
+10ff: 00             equb $00
