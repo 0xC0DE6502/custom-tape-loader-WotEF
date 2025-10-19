@@ -1,4 +1,4 @@
-; Custom tape loader of Way Of The Exploding Fist (Acorn Electron)
+; Custom tape loader of Way of the Exploding Fist (Acorn Electron)
 ; Disassembly and comments by 0xC0DE (10/2025) using SourceGen v1.8.5
 ; Original code entry is &f05, new code entry is &f33
 
@@ -190,7 +190,7 @@
 1066: c6 72          dec $72            ;number of blocks left to load
 1068: d0 e0          bne find_and_load_block ;continue loading next block
 106a: a9 a8          lda #$a8
-106c: 8d 07 fe       sta $fe07
+106c: 8d 07 fe       sta $fe07          ;LED on, MOTOR off, MODE 5, tape input
 106f: a2 24          ldx #$24           ;print CR-terminated string at offset &24 ("         ")
                    print_CR_string
 1071: bd 9f 10       lda string_data,x
